@@ -53,6 +53,7 @@ To have it on screen from login, turn on **Launch Ãœbersicht when I login** in Ã
 | Key | Meaning |
 |---|---|
 | `lang` | `"en"` or `"mn"` (Mongolian) |
+| `top`, `left`, `width` | Where the cards sit on the desktop, in pixels (default 40, 24, 360) |
 | `title`, `color` | Card heading, and the colour of its top stripe |
 | `url` | A JSON endpoint. `headers` (an object) is optional, e.g. for an API key |
 | `command` | A shell command. JSON output is read like a URL's; any other output is shown as text |
@@ -64,6 +65,20 @@ To have it on screen from login, turn on **Launch Ãœbersicht when I login** in Ã
 | `link` | An `http(s)` page that opens when you click the card title |
 | `"type": "nba-player"` | With `player` set to a name (`"LeBron James"`) or an ESPN athlete id (`"1966"`) |
 
+### Finding a field's `path`
+
+Ask `fetch.py` to list every path in a source, together with its value:
+
+```bash
+cd ~/Library/Application\ Support/Ãœbersicht/widgets/stat-cards.widget
+python3 fetch.py --paths "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd"
+# bitcoin.usd  =  59506
+```
+
+It also takes a shell command instead of a URL. Lists show their first 3 items.
+
+### NBA player cards
+
 For an NBA player card:
 - A name is looked up with ESPN's search once, then cached.
 - If two players share a name, use the id. It is the number in the player's ESPN URL.
@@ -73,9 +88,7 @@ Each card's last good value is saved in `.cache.json`. When a source is down, th
 
 ## Other settings
 
-These live in `index.jsx`:
-- **Refresh rate:** `refreshFrequency`. The default is 1 minute; mind the rate limits of the APIs you use.
-- **Position and width:** `export const className`, at the bottom of the file.
+`refreshFrequency` in `index.jsx` sets how often the widget refreshes (default 1 minute). To fetch a single card less often, use that card's `every`.
 
 ## How it works
 

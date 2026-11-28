@@ -3,6 +3,8 @@
 #   {"title", "url" (+ optional "headers"), "fields": [{"label", "path", "format", "unit", "decimals"}]}
 #   {"title", "command", "fields": [...]}            (output parsed as JSON, otherwise used as text)
 #   {"type": "nba-player", "player": "Stephen Curry"} (a name or an ESPN athlete id)
+# Top level: "lang" (en/mn) and "top", "left", "width" (pixels) for where the cards sit.
+# To find a field's "path": python3 fetch.py --paths <url or command>
 # Any card may also have "every" (seconds between fetches) and "link" (a page to open on click).
 # Each card's last good result is kept in .cache.json: reused while "every" has not passed, and
 # shown (marked stale) when the source is unreachable.
@@ -162,7 +164,27 @@ def main():
         with open(RESULTS + ".tmp", "w") as f: json.dump(keep, f, ensure_ascii=False)
         os.replace(RESULTS + ".tmp", RESULTS)
     except OSError: pass
-    return {"lang": cfg.get("lang", "en"), "cards": [r for r, _ in done]}
+    return {"lang": cfg.get("lang", "en"), "cards": [r for r, _ in done], **{k: cfg[k] for k in ("top", "left", "width") if k in cfg}}
+
+def paths(obj, prefix=""):
+    """Every leaf path in a JSON value with its value; lists show their first 3 items."""
+    if isinstance(obj, dict):
+        for k, v in obj.items(): yield from paths(v, f"{prefix}.{k}" if prefix else str(k))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj[:3]): yield from paths(v, f"{prefix}.{i}" if prefix else str(i))
+    else:
+        yield prefix, obj
 
 if __name__ == "__main__":
-    print(json.dumps(main(), ensure_ascii=False))
+    import sys
+    if len(sys.argv) > 2 and sys.argv[1] == "--paths":
+        src = " ".join(sys.argv[2:])
+        if src.startswith(("http://", "https://")): raw = get(src)
+        else:
+            out = subprocess.run(src, shell=True, capture_output=True, text=True, timeout=20).stdout.strip()
+            try: raw = json.loads(out)
+            except ValueError: raw = out
+        if raw is None: sys.exit("Could not fetch that URL (or it is not JSON).")
+        for k, v in paths(raw): print(f"{k or '(whole output)'}  =  {json.dumps(v, ensure_ascii=False)[:80]}")
+    else:
+        print(json.dumps(main(), ensure_ascii=False))
