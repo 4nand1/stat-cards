@@ -165,7 +165,10 @@ const detailView = (p, s, inj, games, toggle) => {
   );
 };
 
-const message = (text) => <div className={wrap}><section className={panel}><p className={muted}>{text}</p></section></div>;
+// Where the cards sit: "top", "left", "width" from config.json (pixels), so index.jsx never needs editing.
+const num = (v, d) => (Number.isFinite(+v) && v !== null && v !== "" ? +v : d);
+const place = (d) => ({ top: num(d?.top, 40), left: num(d?.left, 24), width: num(d?.width, 360) });
+const message = (text, d) => <div className={wrap} style={place(d)}><section className={panel}><p className={muted}>{text}</p></section></div>;
 const hex = (c, d) => { const h = String(c || "").replace(/^#/, ""); return `#${/^[0-9a-f]{6}$/i.test(h) ? h : d}`; };
 
 // One NBA player: live line, averages, injury, and the game log behind the button.
@@ -246,9 +249,9 @@ const errorCard = (c) => (
 const view = ({ data, error, open }, dispatch) => {
   T = STR[data?.lang] || STR.en;
   if (!data) return message(error || T.loading);
-  if (data.error) return message(`${T.config}: ${data.detail || data.error}`);
+  if (data.error) return message(`${T.config}: ${data.detail || data.error}`, data);
   return (
-    <div className={wrap}>
+    <div className={wrap} style={place(data)}>
       {data.cards.map((c, i) => (
         <React.Fragment key={i}>
           {c.error ? errorCard(c) : c.type === "nba-player" ? playerCard(c, open === i, () => dispatch({ type: "TOGGLE", i })) : fieldsCard(c)}
@@ -264,8 +267,9 @@ export const render = (state, dispatch) => {
   catch (err) { return message(`${T.error}: ${String(err && err.message)}`); }
 };
 
-export const className = `top: 40px; left: 24px; width: 360px;`;
-const wrap = css`display: flex; flex-direction: column; gap: 10px; font: 13px/1.45 -apple-system, "SF Pro Text", sans-serif; color: #f2f2f2; -webkit-font-smoothing: antialiased;`;
+// The widget root stays at the corner and lets clicks through; the card stack is moved by place().
+export const className = `top: 0; left: 0; pointer-events: none;`;
+const wrap = css`position: relative; pointer-events: auto; display: flex; flex-direction: column; gap: 10px; font: 13px/1.45 -apple-system, "SF Pro Text", sans-serif; color: #f2f2f2; -webkit-font-smoothing: antialiased;`;
 const panel = css`position: relative; overflow: hidden; background: rgba(18,18,22,0.76); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-radius: 16px; border: 0.5px solid rgba(255,255,255,0.12); padding: 14px 16px; p { margin: 0; }`;
 const stripe = css`position: absolute; inset: 0 0 auto 0; height: 3px;`; // team colours, set inline
 const hdr = css`display: flex; align-items: center; gap: 8px; margin-bottom: 10px;`;

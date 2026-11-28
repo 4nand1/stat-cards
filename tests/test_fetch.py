@@ -92,6 +92,16 @@ class FetchTest(unittest.TestCase):
         cache = json.load(open(os.path.join(self.dir, ".cache.json")))
         self.assertEqual(len(cache), 1)
 
+    def test_paths_lists_leaves(self):
+        got = dict(self.f.paths({"a": {"b": 1}, "l": [{"x": 1}, {"x": 2}, {"x": 3}, {"x": 4}], "s": "t"}))
+        self.assertEqual(got, {"a.b": 1, "l.0.x": 1, "l.1.x": 2, "l.2.x": 3, "s": "t"})
+        self.assertEqual(dict(self.f.paths("plain")), {"": "plain"})
+
+    def test_position_passes_through(self):
+        out = self.run_cfg({"top": 100, "left": 500, "width": 300, "cards": []})
+        self.assertEqual((out["top"], out["left"], out["width"]), (100, 500, 300))
+        self.assertNotIn("top", self.run_cfg({"cards": []}))
+
     def test_example_config_is_valid(self):
         cfg = json.load(open(os.path.join(ROOT, "config.example.json")))
         self.assertTrue(all("type" in c or "url" in c or "command" in c for c in cfg["cards"]))
