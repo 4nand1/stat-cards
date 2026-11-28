@@ -1,0 +1,8 @@
+name: test
+on: [push, pull_request]
+jobs:
+  fetch:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -v tests

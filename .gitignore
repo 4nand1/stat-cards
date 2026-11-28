@@ -2,3 +2,5 @@ __pycache__/
 .DS_Store
 .player-ids.json
 config.json
+.cache.json
+.cache.json.tmp
