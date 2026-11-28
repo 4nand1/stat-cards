@@ -219,7 +219,7 @@ const staleTag = (c) => c.stale && c.updated && <span className={stale}>⟳ {T.a
 const safeLink = (u) => (/^https?:\/\/[^\s"`$\\]+$/.test(u || "") ? u : null);
 const titleEl = (c, cls, text) => {
   const u = safeLink(c.link);
-  return u ? <a className={`${cls} ${linkCls}`} onClick={() => run(`open "${u}"`)}>{text} ↗</a> : <span className={cls}>{text}</span>;
+  return u ? <a className={`${cls} ${linkCls}`} onClick={() => run(`open "${u}"`)}>{text} ↗</a> : text; // plain text: a wrapper span would pick up the muted span styles of its parent
 };
 
 const fieldsCard = (c) => (
