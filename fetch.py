@@ -3,11 +3,15 @@
 #   {"title", "url" (+ optional "headers"), "fields": [{"label", "path", "format", "unit", "decimals"}]}
 #   {"title", "command", "fields": [...]}            (output parsed as JSON, otherwise used as text)
 #   {"type": "nba-player", "player": "Stephen Curry"} (a name or an ESPN athlete id)
-import concurrent.futures as cf, datetime as dt, json, os, subprocess, urllib.parse, urllib.request
+# Any card may also have "every" (seconds between fetches) and "link" (a page to open on click).
+# Each card's last good result is kept in .cache.json: reused while "every" has not passed, and
+# shown (marked stale) when the source is unreachable.
+import concurrent.futures as cf, datetime as dt, json, os, subprocess, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 E = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
-CACHE = os.path.join(HERE, ".player-ids.json")  # name -> ESPN id
+CACHE = os.path.join(HERE, ".player-ids.json")
+RESULTS = os.path.join(HERE, ".cache.json")  # card config -> {"at": unix time, "card": last good result}  # name -> ESPN id
 
 def get(url, headers=None):
     try:
@@ -118,7 +122,7 @@ def fields_card(c):
     return {"fields": fields}
 
 def card(c):
-    base = {"type": c.get("type") or "fields", "title": c.get("title"), "color": c.get("color")}
+    base = {"type": c.get("type") or "fields", "title": c.get("title"), "color": c.get("color"), "link": c.get("link")}
     try:
         if base["type"] == "nba-player": return {**base, **nba_player(str(c.get("player") or "Stephen Curry"))}
         if not (c.get("url") or c.get("command")): return {**base, "error": "noSource"}
@@ -135,9 +139,30 @@ def main():
             break
     else:
         return {"error": "config", "detail": "config.json not found"}
-    cards = cfg.get("cards") or []
+    cards = [c for c in cfg.get("cards") or [] if isinstance(c, dict)]
+    try: old = json.load(open(RESULTS))
+    except Exception: old = {}
+    now = int(time.time())
+    keys = [json.dumps(c, sort_keys=True) for c in cards]
+
+    def one(i):
+        hit = old.get(keys[i])
+        try: every = float(cards[i].get("every") or 0)
+        except (TypeError, ValueError): every = 0
+        if hit and now - hit["at"] < every: return hit["card"], hit
+        r = card(cards[i])
+        if r.get("error") == "unreachable" and hit: return {**hit["card"], "stale": True}, hit
+        r["updated"] = now
+        return r, (None if r.get("error") else {"at": now, "card": r})
+
     with cf.ThreadPoolExecutor(max_workers=8) as ex:
-        return {"lang": cfg.get("lang", "en"), "cards": list(ex.map(card, cards))}
+        done = list(ex.map(one, range(len(cards))))
+    keep = {k: h for k, (_, h) in zip(keys, done) if h}  # only cards still in the config
+    try:
+        with open(RESULTS + ".tmp", "w") as f: json.dump(keep, f, ensure_ascii=False)
+        os.replace(RESULTS + ".tmp", RESULTS)
+    except OSError: pass
+    return {"lang": cfg.get("lang", "en"), "cards": [r for r, _ in done]}
 
 if __name__ == "__main__":
     print(json.dumps(main(), ensure_ascii=False))

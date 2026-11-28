@@ -38,6 +38,7 @@ To have it on screen from login, turn on **Launch Übersicht when I login** in �
       "title": "Bitcoin",
       "color": "#F7931A",
       "url": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
+      "link": "https://www.coingecko.com/en/coins/bitcoin",
       "fields": [
         { "label": "USD", "path": "bitcoin.usd", "prefix": "$", "decimals": 0 },
         { "label": "24h", "path": "bitcoin.usd_24h_change", "format": "change", "unit": "%" }
@@ -59,6 +60,8 @@ To have it on screen from login, turn on **Launch Übersicht when I login** in �
 | `path` | Where the value sits in the JSON, as a dotted path: `bitcoin.usd`, `items.0.name`. Leave it out to use the whole output |
 | `format` | `"change"` adds a +/− sign and green/red colour |
 | `decimals`, `prefix`, `unit` | Number formatting, e.g. `"prefix": "$"`, `"unit": "%"` |
+| `every` | Seconds between fetches for this card (default: every refresh). Use it for slow or rate-limited APIs, e.g. `600` |
+| `link` | An `http(s)` page that opens when you click the card title |
 | `"type": "nba-player"` | With `player` set to a name (`"LeBron James"`) or an ESPN athlete id (`"1966"`) |
 
 For an NBA player card:
@@ -66,7 +69,7 @@ For an NBA player card:
 - If two players share a name, use the id. It is the number in the player's ESPN URL.
 - The card takes the team colours and headshot from ESPN.
 
-A card whose source is down keeps its last value. A broken card shows its own error, and the other cards keep working.
+Each card's last good value is saved in `.cache.json`. When a source is down, the card keeps showing that value with a small "⟳ 10 min ago" mark, even after a restart. A broken card shows its own error, and the other cards keep working.
 
 ## Other settings
 
@@ -77,6 +80,14 @@ These live in `index.jsx`:
 ## How it works
 
 `fetch.py` uses only the Python standard library. It reads the config and fetches all the cards in parallel. It then prints one small JSON object, which the widget renders.
+
+## Tests
+
+```bash
+python3 -m unittest discover tests
+```
+
+The tests run offline against a local server, and also run in CI on every push.
 
 ## Disclaimer
 

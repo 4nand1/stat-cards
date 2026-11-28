@@ -1,6 +1,6 @@
 // Stat cards for Übersicht: each card in config.json shows numbers from a URL or a shell command,
 // or, with "type": "nba-player", a player's live game line, averages and game log (ESPN). fetch.py builds the data.
-import { css, React } from "uebersicht";
+import { css, React, run } from "uebersicht";
 
 const STR = {
   en: {
@@ -11,7 +11,7 @@ const STR = {
     trend: "Season points · by game", best: "Season high", log: "Game log",
     cols: ["Date", "Opp", "W/L", "MIN", "PTS", "REB", "AST", "3PT"],
     loading: "Loading…", notFound: (q) => `No NBA player found for "${q}". Check "player" in config.json.`,
-    unreachable: "Could not reach the source.", noSource: "Add a \"url\" or \"command\" to this card in config.json.", failed: "This card failed", config: "config.json problem", gpAvg: (n) => `Averages over ${n} games`,
+    unreachable: "Could not reach the source.", ago: (m) => (m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`), noSource: "Add a \"url\" or \"command\" to this card in config.json.", failed: "This card failed", config: "config.json problem", gpAvg: (n) => `Averages over ${n} games`,
     tiles: ["Points", "3PT %", "Assists", "Rebounds"],
     btn: "Game log & career", btnSub: "Points per game, season high, career averages",
     injured: (s) => s || "Injured", error: "Widget error", noPython: "Could not run fetch.py. Is python3 installed? (xcode-select --install)",
@@ -24,7 +24,7 @@ const STR = {
     trend: "Улирлын оноо · тоглолт бүрээр", best: "Улирлын шилдэг", log: "Тоглолтын түүх",
     cols: ["Огноо", "Өрс.", "Ү/Д", "Мин", "Оноо", "Самб", "Дамж", "3PT"],
     loading: "Ачаалж байна…", notFound: (q) => `"${q}" нэртэй NBA тоглогч олдсонгүй. config.json доторх "player"-ийг шалгана уу.`,
-    unreachable: "Эх сурвалжтай холбогдож чадсангүй.", noSource: "config.json-д энэ картын \"url\" эсвэл \"command\"-ийг бичнэ үү.", failed: "Карт алдаатай", config: "config.json алдаатай", gpAvg: (n) => `${n} тоглолтын дундаж`,
+    unreachable: "Эх сурвалжтай холбогдож чадсангүй.", ago: (m) => (m < 60 ? `${m} мин өмнө` : `${Math.round(m / 60)} цаг өмнө`), noSource: "config.json-д энэ картын \"url\" эсвэл \"command\"-ийг бичнэ үү.", failed: "Карт алдаатай", config: "config.json алдаатай", gpAvg: (n) => `${n} тоглолтын дундаж`,
     tiles: ["Оноо", "3 оноо %", "Дамж.", "Самбар"],
     btn: "Тоглолтын түүх ба карьер", btnSub: "Тоглолт бүрийн оноо, шилдэг тоглолт, карьерын дундаж",
     injured: () => "Бэртэлтэй", error: "Самбар алдаатай", noPython: "fetch.py ажиллаж чадсангүй. python3 суусан эсэхийг шалгана уу (xcode-select --install).",
@@ -35,14 +35,11 @@ let T = STR.en; // set from config.json's "lang" on each render
 export const command = "python3 stat-cards.widget/fetch.py"; // path is relative to the widgets folder
 export const refreshFrequency = 60 * 1000; // 1 min: fresh within a minute of login or wake
 
-// A card whose source was unreachable this time keeps its last good data.
-const merge = (old, d) => ({ ...d, cards: (d.cards || []).map((c, i) => (c.error === "unreachable" && old?.cards?.[i] && !old.cards[i].error && old.cards[i].title === c.title ? old.cards[i] : c)) });
-
 export const initialState = { data: null, error: null, open: null };
 export const updateState = (e, s) => {
   if (e.type === "UB/COMMAND_RAN") {
     if (e.error) return s.data ? s : { ...s, error: T.noPython };
-    try { const d = JSON.parse(e.output); return { ...s, data: d.cards ? merge(s.data, d) : d, error: null }; } catch { return s; }
+    try { const d = JSON.parse(e.output); return { ...s, data: d, error: null }; } catch { return s; }
   }
   if (e.type === "TOGGLE") return { ...s, open: s.open === e.i ? null : e.i };
   return s;
@@ -181,10 +178,11 @@ const playerCard = (c, open, toggle) => {
   return (
     <section className={panel}>
       <span className={stripe} style={{ background: `linear-gradient(90deg, ${c1} 50%, ${c2} 50%)` }} />
+      {staleTag(c)}
       {open ? detailView(p, s, inj, games, toggle) : <>
         <header className={hdr}>
           <span className={avatar} style={{ borderColor: c2 }}>{p.headshot ? <img src={p.headshot} alt="" /> : p.jersey}</span>
-          <span className={btnTxt}><b>{p.name}</b><span>{T.gpAvg(v.GP ?? "–")}</span></span>
+          <span className={btnTxt}><b>{titleEl(c, "", p.name)}</b><span>{T.gpAvg(v.GP ?? "–")}</span></span>
           {injuryPill(inj, right)}
         </header>
         {inj?.note && <p className={note}>{inj.note}</p>}
@@ -215,10 +213,20 @@ const show = (f) => {
   return { text: `${sign}${f.prefix || ""}${num}${f.unit || ""}`, tone: f.format === "change" ? (n > 0 ? upTxt : n < 0 ? downTxt : "") : "" };
 };
 
+// Shown when the source is down and the card is its last good value.
+const staleTag = (c) => c.stale && c.updated && <span className={stale}>⟳ {T.ago(Math.max(1, Math.round((Date.now() / 1000 - c.updated) / 60)))}</span>;
+// http(s) only, and no characters the shell would expand inside double quotes
+const safeLink = (u) => (/^https?:\/\/[^\s"`$\\]+$/.test(u || "") ? u : null);
+const titleEl = (c, cls, text) => {
+  const u = safeLink(c.link);
+  return u ? <a className={`${cls} ${linkCls}`} onClick={() => run(`open "${u}"`)}>{text} ↗</a> : <span className={cls}>{text}</span>;
+};
+
 const fieldsCard = (c) => (
   <section className={panel}>
     {c.color && <span className={stripe} style={{ background: hex(c.color, "FFC72C") }} />}
-    {c.title && <p className={cardTitle}>{c.title}</p>}
+    {staleTag(c)}
+    {c.title && <p className={cardTitle}>{titleEl(c, "", c.title)}</p>}
     <div className={tiles} style={{ gridTemplateColumns: `repeat(${Math.min(c.fields.length, 4)}, 1fr)` }}>
       {c.fields.map((f, i) => {
         const { text, tone } = show(f);
@@ -310,6 +318,8 @@ const liveGrid = css`display: grid; grid-template-columns: auto auto 1fr; gap: 1
 const liveMain = css`display: flex; flex-direction: column; b { font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; } span { font-size: 11px; color: rgba(255,255,255,0.6); margin-top: 2px; }`;
 const goldTxt = css`color: #FFD866;`;
 const upTxt = css`color: #7FE0BE;`;
+const stale = css`position: absolute; top: 10px; right: 14px; font-size: 10.5px; color: rgba(250,199,117,0.85);`;
+const linkCls = css`cursor: pointer; color: inherit; text-decoration: none; &:hover { color: #fff; text-decoration: underline; }`;
 const downTxt = css`color: #FF9F9F;`;
 const cardTitle = css`font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-bottom: 2px !important;`;
 const liveSide = css`display: flex; flex-direction: column; gap: 1px; font-size: 11.5px; color: rgba(255,255,255,0.75); text-align: right; font-variant-numeric: tabular-nums;`;
